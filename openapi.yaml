@@ -1,0 +1,189 @@
+openapi: 3.0.3
+info:
+  title: Task API
+  version: 1.0.0
+  description: Task management API with natural-language creation, subtasks, breakdown, idempotency, filtering, search, ordering, and pagination.
+servers:
+  - url: http://127.0.0.1:8000/api
+paths:
+  /tasks/:
+    get:
+      summary: List tasks
+      parameters:
+        - in: query
+          name: completed
+          schema: { type: boolean }
+        - in: query
+          name: priority
+          schema: { type: string, enum: [low, medium, high] }
+        - in: query
+          name: parent
+          schema: { type: integer }
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: ordering
+          schema: { type: string, example: -created_at }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Paginated task list
+    post:
+      summary: Create a task
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskInput'
+      responses:
+        '201':
+          description: Task created
+        '400':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /tasks/from-text/:
+    post:
+      summary: Create a task from natural-language text
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, example: Remind me to pay rent tomorrow }
+      responses:
+        '201':
+          description: Parsed task created
+        '400':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /tasks/{id}/:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: integer }
+    get:
+      summary: Retrieve task
+      responses:
+        '200': { description: Task }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      summary: Replace task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskInput' }
+      responses:
+        '200': { description: Updated task }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      summary: Partially update task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskInput' }
+      responses:
+        '200': { description: Updated task }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Delete task and its subtasks
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Error' }
+  /tasks/{id}/subtasks/:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: integer }
+    get:
+      summary: List subtasks
+      responses:
+        '200': { description: Subtask list }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      summary: Create a subtask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskInput' }
+      responses:
+        '201': { description: Subtask created }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /tasks/{id}/breakdown/:
+    post:
+      summary: Generate subtasks for a task
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201': { description: Generated subtasks }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+components:
+  parameters:
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: false
+      schema: { type: string }
+      description: Optional idempotency key for safe retries.
+  schemas:
+    TaskInput:
+      type: object
+      required: [title, description]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        completed: { type: boolean, default: false }
+        due_date: { type: string, format: date, nullable: true }
+        priority: { type: string, enum: [low, medium, high] }
+        parent: { type: integer, nullable: true }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  issue: { type: string }
+  responses:
+    Error:
+      description: Standard API error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
